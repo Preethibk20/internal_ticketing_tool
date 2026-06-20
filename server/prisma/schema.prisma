@@ -1,0 +1,159 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  EMPLOYEE
+  AGENT
+  ADMIN
+}
+
+enum DepartmentName {
+  IT
+  HR
+  FINANCE
+  ADMIN
+}
+
+enum Category {
+  IT
+  HR
+  FINANCE
+  ADMIN
+}
+
+enum Urgency {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+model User {
+  id             String         @id @default(cuid())
+  name           String
+  email          String         @unique
+  password       String
+  role           Role           @default(EMPLOYEE)
+  departmentId   String?
+  department     Department?    @relation(fields: [departmentId], references: [id])
+  createdTickets Ticket[]       @relation("CreatedBy")
+  assignedTickets Ticket[]      @relation("AssignedTo")
+  comments       Comment[]
+  auditLogs      AuditLog[]
+  notifications  Notification[]
+  refreshTokens  RefreshToken[]
+  createdAt      DateTime       @default(now())
+}
+
+model Department {
+  id          String         @id @default(cuid())
+  name        DepartmentName @unique
+  description String
+  tickets     Ticket[]
+  users       User[]
+}
+
+model Ticket {
+  id                   String        @id @default(cuid())
+  title                String
+  description          String
+  category             Category
+  urgency              Urgency
+  status               TicketStatus  @default(OPEN)
+  createdById          String
+  createdBy            User          @relation("CreatedBy", fields: [createdById], references: [id])
+  assignedToId         String?
+  assignedTo           User?         @relation("AssignedTo", fields: [assignedToId], references: [id])
+  departmentId         String
+  department           Department    @relation(fields: [departmentId], references: [id])
+  aiSuggestedCategory  Category?
+  aiCategoryConfidence Float?
+  aiDraftResponse      String?
+  deletedAt            DateTime?
+  comments             Comment[]
+  auditLogs            AuditLog[]
+  notifications        Notification[]
+  embedding            TicketEmbedding?
+  aiUsageLogs          AIUsageLog[]
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  @@index([status])
+  @@index([departmentId])
+  @@index([createdById])
+}
+
+model Comment {
+  id         String   @id @default(cuid())
+  ticketId   String
+  ticket     Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  authorId   String
+  author     User     @relation(fields: [authorId], references: [id])
+  body       String
+  isInternal Boolean  @default(false)
+  createdAt  DateTime @default(now())
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  ticketId    String
+  ticket      Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  changedById String
+  changedBy   User     @relation(fields: [changedById], references: [id])
+  field       String
+  oldValue    String?
+  newValue    String?
+  changedAt   DateTime @default(now())
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ticketId  String
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead])
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model TicketEmbedding {
+  id        String   @id @default(cuid())
+  ticketId  String   @unique
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  vector    Json
+  createdAt DateTime @default(now())
+}
+
+model AIUsageLog {
+  id        String   @id @default(cuid())
+  ticketId  String?
+  ticket    Ticket?  @relation(fields: [ticketId], references: [id])
+  feature   String
+  model     String
+  createdAt DateTime @default(now())
+}
